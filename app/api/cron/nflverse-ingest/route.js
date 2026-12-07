@@ -80,7 +80,7 @@ async function ingestStatsPlayer(supabase, season, playerStatsRows) {
       attempts: numOrNull(r.attempts),
       passing_yards: numOrNull(r.passing_yards),
       passing_tds: numOrNull(r.passing_tds),
-      interceptions: numOrNull(r.interceptions),
+      interceptions: numOrNull(r.interceptions ?? r.passing_interceptions),
       carries: numOrNull(r.carries),
       rushing_yards: numOrNull(r.rushing_yards),
       rushing_tds: numOrNull(r.rushing_tds),
@@ -202,8 +202,10 @@ export async function GET(request) {
   const crosswalk = buildIdCrosswalk(playersRows);
 
   try {
-    const rows = await fetchCsv(`${RELEASE_BASE}/player_stats/player_stats_${season}.csv`);
-    checkColumns("player_stats", rows, ["player_id", "player_name", "position", "recent_team", "season", "week"]);
+    // nflverse moved weekly player stats to stats_player/; the old player_stats/ path 404s from 2025 on.
+    const rows = await fetchCsv(`${RELEASE_BASE}/stats_player/stats_player_week_${season}.csv`)
+      .catch(() => fetchCsv(`${RELEASE_BASE}/player_stats/player_stats_${season}.csv`));
+    checkColumns("player_stats", rows, ["player_id", "player_name", "position", "season", "week"]);
     results.statsPlayer = await ingestStatsPlayer(supabase, season, rows);
   } catch (e) {
     results.statsPlayer = { error: e.message };
