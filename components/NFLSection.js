@@ -1248,6 +1248,42 @@ function PropLineRow({ name, propLine }) {
   );
 }
 
+// Live record of the weekly prop model: every line it priced in Start/Sit, graded after the
+// game (lib/nfl-props/record.js). Leads with model-vs-book Brier because a win rate alone
+// can't show whether the model knows anything the book's own price didn't.
+function PropRecordCard({ record, loading }) {
+  const pct = (v) => (v == null ? null : `${Math.round(v * 100)}%`);
+  const settled = record?.settled ?? 0;
+  const beatBook = record?.modelBrier != null && record?.bookBrier != null ? record.modelBrier < record.bookBrier : null;
+  const tiles = [
+    { label: "Model Brier", value: record?.modelBrier?.toFixed(3) ?? null, sub: record?.bookBrier != null ? `book ${record.bookBrier.toFixed(3)}` : null,
+      color: beatBook == null ? "#fff" : beatBook ? "#4ade80" : "#f87171" },
+    { label: "Leans W-L", value: record?.leans?.n ? `${record.leans.wins}-${record.leans.n - record.leans.wins}` : null, sub: pct(record?.leans?.winPct) },
+    { label: "Line moved our way", value: record?.lineMove?.n ? `${record.lineMove.ourWay}/${record.lineMove.n}` : null },
+  ];
+  return (
+    <div style={{ marginTop: 12, background: "#10131a", border: "1px solid rgba(217,117,74,0.2)", borderRadius: 16, padding: "20px 18px" }}>
+      <div style={{ fontSize: 10, color: NFL_ORANGE, fontWeight: 700, letterSpacing: 2, marginBottom: 10 }}>PROP MODEL · LIVE</div>
+      <div style={{ fontSize: 13, color: "#555", lineHeight: 1.65 }}>
+        {loading ? "Loading…" : settled
+          ? `Every prop line the model priced in Start/Sit, graded after the game. Lower Brier is better: the model only matters if it beats the book's own odds. ${settled} settled of ${record.logged} logged.`
+          : "No settled props yet. Lines priced in Start/Sit are logged and graded here once their games finish."}
+      </div>
+      {!!settled && (
+        <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+          {tiles.map(({ label, value, sub, color }) => (
+            <div key={label} style={{ background: "#15171d", border: "1px solid #242832", borderRadius: 10, padding: "14px 8px", textAlign: "center" }}>
+              <div style={{ fontFamily: tokens.font.mono, fontSize: 18, fontWeight: 700, color: value != null ? (color ?? "#fff") : "#2b2f3a" }}>{value ?? "—"}</div>
+              {sub && <div style={{ fontFamily: tokens.font.mono, fontSize: 11, color: "#777", marginTop: 2 }}>{sub}</div>}
+              <div style={{ fontSize: 10, color: "#3d424f", marginTop: 4, letterSpacing: 1 }}>{label.toUpperCase()}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Shared renderer for the startSit/trade structured verdict — result is
 // either the {verdict,bullets,marketNote,confidence,players} object from
 // the API, or a plain "Error: ..." string from a failed call.
@@ -1445,6 +1481,7 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
   // Record state
   const [nflRecord, setNflRecord] = useState(null);
   const [nflRecordLoading, setNflRecordLoading] = useState(false);
+  const [propRecord, setPropRecord] = useState(null); // live prop-model record, see /api/nfl/props-record
 
   const callFantasy = async (mode, body) => {
     const headers = await getAuthHeaders();
@@ -1794,11 +1831,10 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
 
   const loadRecord = async () => {
     setNflRecordLoading(true);
-    try {
-      const res = await fetch("/api/nfl/daily-record");
-      const data = await res.json();
-      setNflRecord(!data.error ? data : {});
-    } catch (e) { setNflRecord({}); }
+    const get = (url) => fetch(url).then(r => r.json()).then(d => (d.error ? {} : d)).catch(() => ({}));
+    const [ats, props] = await Promise.all([get("/api/nfl/daily-record"), get("/api/nfl/props-record")]);
+    setNflRecord(ats);
+    setPropRecord(props);
     setNflRecordLoading(false);
   };
 
@@ -3049,6 +3085,7 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
             </div>
           </div>
         )}
+        {subTab === "record" && <PropRecordCard record={propRecord} loading={nflRecordLoading} />}
 
       </div>
     </div>
