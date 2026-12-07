@@ -35,3 +35,4 @@ elo.js
 scraper.js
 
 # data/elo_ratings.json and data/games.json are KEPT — used at runtime
+infra/
