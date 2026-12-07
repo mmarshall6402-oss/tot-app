@@ -8,22 +8,16 @@
 
 import { useState, useEffect, useRef } from "react";
 import TeamLogo from "./TeamLogo.js";
-import { tokens, tabButtonStyle } from "../lib/ui-theme.js";
+import { tokens } from "../lib/ui-theme.js";
 
 const MLB_GREEN = tokens.color.brand;
 const NFL_ORANGE = tokens.color.orange;
 
-export default function PlayersSection({ S, getAuthHeaders, onPlayerClick }) {
-  const [sport, setSport] = useState("mlb");
+export default function PlayersSection({ S, getAuthHeaders, onPlayerClick, sport = "mlb" }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
   const debounceRef = useRef(null);
-
-  useEffect(() => {
-    setQuery("");
-    setResults(null);
-  }, [sport]);
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -49,20 +43,6 @@ export default function PlayersSection({ S, getAuthHeaders, onPlayerClick }) {
 
   return (
     <div style={{ padding: "16px 20px 84px" }}>
-      <div style={{ display: "flex", borderBottom: `1px solid ${tokens.color.border}`, marginBottom: 16 }}>
-        {[
-          { id: "mlb", icon: "⚾", label: "MLB" },
-          { id: "nfl", icon: "🏈", label: "NFL" },
-        ].map(({ id, icon, label }) => (
-          <button
-            key={id}
-            style={{ ...tabButtonStyle({ active: sport === id, accent: id === "nfl" ? NFL_ORANGE : MLB_GREEN }), flex: 1, textAlign: "center" }}
-            onClick={() => setSport(id)}
-          >
-            {icon} {label}
-          </button>
-        ))}
-      </div>
 
       <input
         value={query}
