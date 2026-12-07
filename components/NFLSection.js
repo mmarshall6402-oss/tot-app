@@ -1215,18 +1215,34 @@ function fmtPropOdds(o) {
 // for why. A player with no posted line gets an explicit "no line yet" chip
 // instead of just not showing anything, so the gap reads as an honest
 // answer rather than a missing feature.
+//
+// propLine.model (when present) is the weekly prop model's projection and P(over) for that
+// exact line, next to the book's no-vig P(over), so the user sees our number and the
+// market's in one place. Shown as a lean, not a pick: the model's live record is still
+// being logged (nfl_prop_projection_log).
 function PropLineRow({ name, propLine }) {
+  const m = propLine?.model;
+  const gap = m?.marketPOver != null ? m.pOver - m.marketPOver : null;
+  const lean = gap == null || Math.abs(gap) < 0.05 ? null : gap > 0 ? "OVER" : "UNDER";
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "6px 0", fontSize: 12 }}>
-      <span style={{ color: "#888", fontWeight: 600 }}>{name}</span>
-      {propLine ? (
-        <span style={{ color: "#ccc", fontFamily: "monospace", fontSize: 11 }}>
-          {propLine.line} {propLine.label} <span style={{ color: "#555" }}>({propLine.bookmaker} O {fmtPropOdds(propLine.overOdds)}/U {fmtPropOdds(propLine.underOdds)})</span>
-        </span>
-      ) : (
-        <span style={{ color: "#555", fontSize: 10, fontWeight: 700, letterSpacing: 0.5, background: "#1c1f26", border: "1px solid #242832", borderRadius: 999, padding: "2px 7px" }}>
-          NO LINE POSTED YET
-        </span>
+    <div style={{ padding: "6px 0", fontSize: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ color: "#888", fontWeight: 600 }}>{name}</span>
+        {propLine ? (
+          <span style={{ color: "#ccc", fontFamily: "monospace", fontSize: 11 }}>
+            {propLine.line} {propLine.label} <span style={{ color: "#555" }}>({propLine.bookmaker} O {fmtPropOdds(propLine.overOdds)}/U {fmtPropOdds(propLine.underOdds)})</span>
+          </span>
+        ) : (
+          <span style={{ color: "#555", fontSize: 10, fontWeight: 700, letterSpacing: 0.5, background: "#1c1f26", border: "1px solid #242832", borderRadius: 999, padding: "2px 7px" }}>
+            NO LINE POSTED YET
+          </span>
+        )}
+      </div>
+      {m && (
+        <div style={{ textAlign: "right", color: "#777", fontFamily: "monospace", fontSize: 10, marginTop: 2 }}>
+          model {m.projection} · {Math.round(m.pOver * 100)}% over{m.marketPOver != null && ` (book ${Math.round(m.marketPOver * 100)}%)`}
+          {lean && <span style={{ color: lean === "OVER" ? "#4ade80" : "#f87171", fontWeight: 700, marginLeft: 6 }}>LEAN {lean}</span>}
+        </div>
       )}
     </div>
   );

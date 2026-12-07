@@ -15,7 +15,8 @@
     "fantasy-backtest": "node --env-file=.env.local scripts/nfl-fantasy/backtest.js",
     "elo-splits": "node scripts/backtest/compute-elo-splits.js",
     "calibration-curve": "node scripts/backtest/compute-calibration-curve.js",
-    "nfl-epa-fit": "node scripts/nfl-epa/fit-spread.js"
+    "nfl-epa-fit": "node scripts/nfl-epa/fit-spread.js",
+    "nfl-props-backtest": "node scripts/nfl-props/backtest.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",
