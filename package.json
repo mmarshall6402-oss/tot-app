@@ -16,7 +16,8 @@
     "elo-splits": "node scripts/backtest/compute-elo-splits.js",
     "calibration-curve": "node scripts/backtest/compute-calibration-curve.js",
     "nfl-epa-fit": "node scripts/nfl-epa/fit-spread.js",
-    "nfl-props-backtest": "node scripts/nfl-props/backtest.js"
+    "nfl-props-backtest": "node scripts/nfl-props/backtest.js",
+    "nba-props-backtest": "node scripts/nba-props/backtest.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",

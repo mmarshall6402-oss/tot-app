@@ -51,3 +51,6 @@ __pycache__/
 # raw nflverse downloads too large to commit (manually placed, see
 # scripts/nfl-fantasy/fetch-nflverse.js's local-file override)
 data/nflverse/raw/
+
+# cached balldontlie pulls for scripts/nba-props/backtest.js
+data/nba/raw/
