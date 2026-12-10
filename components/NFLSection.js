@@ -1328,6 +1328,35 @@ function PropEdgesCard() {
   );
 }
 
+// The 9 start/sit factors side by side (lib/nfl-fantasy/start-sit.js FACTORS): what each one
+// means, and each player's actual number. Green helps, red hurts.
+function FactorBreakdown({ breakdown }) {
+  const [open, setOpen] = useState(true);
+  const tone = (t) => (t === "good" ? "#4ade80" : t === "bad" ? "#f87171" : "#bbb");
+  const cell = (f) => <div style={{ fontFamily: tokens.font.mono, fontSize: 11, color: tone(f?.tone), lineHeight: 1.45 }}>{f?.value ?? "—"}</div>;
+  return (
+    <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid #242832" }}>
+      <button onClick={() => setOpen(v => !v)} style={{ background: "none", border: "none", padding: 0, color: NFL_ORANGE, fontSize: 10, fontWeight: 700, letterSpacing: 1.5, cursor: "pointer" }}>
+        {open ? "▾" : "▸"} THE 9 FACTORS
+      </button>
+      {open && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8, fontSize: 11, fontWeight: 700, color: "#ddd" }}>
+            <div>{breakdown.names[0]}</div><div>{breakdown.names[1]}</div>
+          </div>
+          {breakdown.list.map(f => (
+            <div key={f.key} style={{ padding: "8px 0", borderTop: "1px solid #1c1f26" }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#ddd" }}>{f.label}</div>
+              <div style={{ fontSize: 10.5, color: "#666", lineHeight: 1.45, margin: "2px 0 5px" }}>{f.desc}</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>{cell(breakdown.a?.[f.key])}{cell(breakdown.b?.[f.key])}</div>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
 // Shared renderer for the startSit/trade structured verdict — result is
 // either the {verdict,bullets,marketNote,confidence,players} object from
 // the API, or a plain "Error: ..." string from a failed call.
@@ -1340,7 +1369,7 @@ function VerdictCard({ result, label, scoring }) {
       </div>
     );
   }
-  const { verdict, bullets, marketNote, confidence, players } = result;
+  const { verdict, bullets, marketNote, confidence, players, breakdown } = result;
   return (
     <div style={{ background: "#15171d", border: `1px solid rgba(217,117,74,0.25)`, borderRadius: 14, padding: 16 }}>
       <div style={{ fontSize: 10, color: NFL_ORANGE, fontWeight: 700, letterSpacing: 1.5, marginBottom: 8 }}>{label} · {scoring}</div>
@@ -1350,6 +1379,7 @@ function VerdictCard({ result, label, scoring }) {
       ))}
       {marketNote && <div style={{ fontSize: 12, color: "#999", fontStyle: "italic", marginTop: 8 }}>{marketNote}</div>}
       {confidence && <div style={{ fontSize: 11, color: "#666", marginTop: 8 }}>{confidence}</div>}
+      {breakdown && <FactorBreakdown breakdown={breakdown} />}
       {!!players?.length && (
         <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #242832" }}>
           {players.map((p, i) => p.name && <PropLineRow key={i} name={p.name} propLine={p.propLine} />)}

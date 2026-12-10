@@ -1,6 +1,7 @@
 import { requireAuth, requireFantasyCallAllowance } from "../../../../lib/auth.js";
 import { lookupNFLPlayer, formatNFLPlayerContext, findMentionedNFLPlayers } from "../../../../lib/nfl-roster.js";
-import { rankingsContextLine, rankingsRow } from "../../../../lib/nfl-fantasy/lookup.js";
+import { rankingsContextLine, rankingsRow, teamRankingRows } from "../../../../lib/nfl-fantasy/lookup.js";
+import { gameWeather } from "../../../../lib/nfl-weather.js";
 import { propLineForPlayer, formatPropLine, findUpcomingEventForTeam } from "../../../../lib/nfl-fantasy/prop-line.js";
 import { weeklyMatchup } from "../../../../lib/nfl-props/model-store.js";
 import { weeklyProjection, startSitVerdict } from "../../../../lib/nfl-fantasy/start-sit.js";
@@ -47,8 +48,12 @@ async function startSitSide(namesField, info, scoring) {
     propLineForPlayer(p).catch(() => null),
   ]);
   const hasGame = !!event && Date.parse(event.commenceTime) - Date.now() < WEEK_MS;
-  const matchup = hasGame ? await weeklyMatchup({ ...p, position: p.position ?? row?.position }, event) : null;
-  return { proj: weeklyProjection({ name: p.name, row, matchup, hasGame }), propLine, name: p.name };
+  const [matchup, weather, teammates] = await Promise.all([
+    hasGame ? weeklyMatchup({ ...p, position: p.position ?? row?.position }, event) : null,
+    hasGame ? gameWeather(event) : null,
+    teamRankingRows(row?.team, scoring),
+  ]);
+  return { proj: weeklyProjection({ name: p.name, row, matchup, hasGame, weather, teammates, commenceTime: event?.commenceTime, scoring: scoring || "PPR" }), propLine, name: p.name };
 }
 
 const GROUNDING_RULES = `If current roster/injury data is provided in the message, treat it as more reliable than your own training knowledge (rosters and injury designations change constantly) — lead with it when it's decisive. If a line includes VORP/projection/tier numbers, treat those as ground truth over your own training-knowledge point estimates — reserve your own knowledge for qualitative narrative (matchup, scheme fit, recent news) rather than re-deriving a point total.
