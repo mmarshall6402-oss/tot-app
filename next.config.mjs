@@ -26,6 +26,7 @@ const nextConfig = {
     "/api/nfl/fantasy": ["./data/nfl-props/model.json"],
     "/api/cron/nfl-prop-projections": ["./data/nfl-props/model.json", "./data/nfl-epa/spread-model.json"],
     "/api/cron/nba-ingest": ["./data/nba-props/model.json"],
+    "/api/cron/nfl-prop-edges": ["./data/nfl-props/model.json"],
   },
 };
 
