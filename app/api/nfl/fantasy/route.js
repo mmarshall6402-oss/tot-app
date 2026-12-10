@@ -1,7 +1,9 @@
 import { requireAuth, requireFantasyCallAllowance } from "../../../../lib/auth.js";
 import { lookupNFLPlayer, formatNFLPlayerContext, findMentionedNFLPlayers } from "../../../../lib/nfl-roster.js";
-import { rankingsContextLine } from "../../../../lib/nfl-fantasy/lookup.js";
-import { propLineForPlayer, formatPropLine } from "../../../../lib/nfl-fantasy/prop-line.js";
+import { rankingsContextLine, rankingsRow } from "../../../../lib/nfl-fantasy/lookup.js";
+import { propLineForPlayer, formatPropLine, findUpcomingEventForTeam } from "../../../../lib/nfl-fantasy/prop-line.js";
+import { weeklyMatchup } from "../../../../lib/nfl-props/model-store.js";
+import { weeklyProjection, startSitVerdict } from "../../../../lib/nfl-fantasy/start-sit.js";
 import Anthropic from "@anthropic-ai/sdk";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -33,22 +35,20 @@ function isResolvedPlayer(info) {
   return !!(info && typeof info.name === "string" && info.name.trim());
 }
 
-// Free-text fallback (user typed a name without picking a typeahead result).
-// Can technically hold multiple comma-separated names; the structured
-// propLine on the returned bundle is the first resolved player's, matching
-// the single-player-per-field shape the UI actually presents.
-async function playerContextBlock(namesField, scoring) {
-  const names = (namesField || "").split(",").map(n => n.trim()).filter(Boolean);
-  if (!names.length) return { text: null, propLine: null, name: null };
-  const players = await Promise.all(names.map(n => lookupNFLPlayer(n)));
-  const bundles = await Promise.all(players.map(p => playerContextAndProp(p, scoring)));
-  const text = bundles.map(b => b.text).filter(Boolean).join("\n") || null;
-  const firstResolved = bundles.find(b => b.name);
-  return { text, propLine: firstResolved?.propLine ?? null, name: firstResolved?.name || names[0] };
-}
-
-async function playerContext(namesField, info, scoring) {
-  return isResolvedPlayer(info) ? playerContextAndProp(info, scoring) : playerContextBlock(namesField, scoring);
+// Rule-based Start/Sit side (lib/nfl-fantasy/start-sit.js): rankings row + this week's game +
+// prop-model matchup + the posted prop line for display. No AI call.
+const WEEK_MS = 7 * 86_400_000;
+async function startSitSide(namesField, info, scoring) {
+  const p = isResolvedPlayer(info) ? info : await lookupNFLPlayer((namesField || "").split(",")[0].trim()).catch(() => null);
+  if (!p) return { proj: { name: namesField, points: null, notes: [`${namesField}: couldn't find this player.`] }, propLine: null, name: namesField };
+  const [row, event, propLine] = await Promise.all([
+    rankingsRow(p, scoring),
+    p.team ? findUpcomingEventForTeam(p.team).catch(() => null) : null,
+    propLineForPlayer(p).catch(() => null),
+  ]);
+  const hasGame = !!event && Date.parse(event.commenceTime) - Date.now() < WEEK_MS;
+  const matchup = hasGame ? await weeklyMatchup({ ...p, position: p.position ?? row?.position }, event) : null;
+  return { proj: weeklyProjection({ name: p.name, row, matchup, hasGame }), propLine, name: p.name };
 }
 
 const GROUNDING_RULES = `If current roster/injury data is provided in the message, treat it as more reliable than your own training knowledge (rosters and injury designations change constantly) — lead with it when it's decisive. If a line includes VORP/projection/tier numbers, treat those as ground truth over your own training-knowledge point estimates — reserve your own knowledge for qualitative narrative (matchup, scheme fit, recent news) rather than re-deriving a point total.
@@ -148,23 +148,11 @@ export async function POST(request) {
   try {
     if (mode === "startSit") {
       if (!playerA || !playerB) return Response.json({ error: "playerA and playerB required" }, { status: 400 });
-      const [a, b] = await Promise.all([playerContext(playerA, playerAInfo, scoring), playerContext(playerB, playerBInfo, scoring)]);
-      const context = [a.text, b.text].filter(Boolean).join("\n");
-      const userMessage = `Scoring format: ${scoring || "PPR"}\n\n` +
-        (context ? `Current roster/injury/projection data:\n${context}\n\n` : "") +
-        `Should I start ${playerA} or ${playerB} this week? Give me a clear start/sit verdict.`;
-
-      const anyRealLine = !!(a.propLine || b.propLine);
-      const raw = await getStructuredVerdict(userMessage);
-      const verdict = sanitizeVerdict(raw, anyRealLine);
-
+      const [a, b] = await Promise.all([startSitSide(playerA, playerAInfo, scoring), startSitSide(playerB, playerBInfo, scoring)]);
       return Response.json({
         result: {
-          ...verdict,
-          players: [
-            { name: a.name || playerA, propLine: a.propLine },
-            { name: b.name || playerB, propLine: b.propLine },
-          ],
+          ...startSitVerdict(a.proj, b.proj),
+          players: [{ name: a.name, propLine: a.propLine }, { name: b.name, propLine: b.propLine }],
         },
       });
     }
