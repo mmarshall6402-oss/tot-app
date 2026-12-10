@@ -1215,18 +1215,70 @@ function fmtPropOdds(o) {
 // for why. A player with no posted line gets an explicit "no line yet" chip
 // instead of just not showing anything, so the gap reads as an honest
 // answer rather than a missing feature.
+//
+// propLine.model (when present) is the weekly prop model's projection and P(over) for that
+// exact line, next to the book's no-vig P(over), so the user sees our number and the
+// market's in one place. Shown as a lean, not a pick: the model's live record is still
+// being logged (nfl_prop_projection_log).
 function PropLineRow({ name, propLine }) {
+  const m = propLine?.model;
+  const gap = m?.marketPOver != null ? m.pOver - m.marketPOver : null;
+  const lean = gap == null || Math.abs(gap) < 0.05 ? null : gap > 0 ? "OVER" : "UNDER";
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "6px 0", fontSize: 12 }}>
-      <span style={{ color: "#888", fontWeight: 600 }}>{name}</span>
-      {propLine ? (
-        <span style={{ color: "#ccc", fontFamily: "monospace", fontSize: 11 }}>
-          {propLine.line} {propLine.label} <span style={{ color: "#555" }}>({propLine.bookmaker} O {fmtPropOdds(propLine.overOdds)}/U {fmtPropOdds(propLine.underOdds)})</span>
-        </span>
-      ) : (
-        <span style={{ color: "#555", fontSize: 10, fontWeight: 700, letterSpacing: 0.5, background: "#1c1f26", border: "1px solid #242832", borderRadius: 999, padding: "2px 7px" }}>
-          NO LINE POSTED YET
-        </span>
+    <div style={{ padding: "6px 0", fontSize: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ color: "#888", fontWeight: 600 }}>{name}</span>
+        {propLine ? (
+          <span style={{ color: "#ccc", fontFamily: "monospace", fontSize: 11 }}>
+            {propLine.line} {propLine.label} <span style={{ color: "#555" }}>({propLine.bookmaker} O {fmtPropOdds(propLine.overOdds)}/U {fmtPropOdds(propLine.underOdds)})</span>
+          </span>
+        ) : (
+          <span style={{ color: "#555", fontSize: 10, fontWeight: 700, letterSpacing: 0.5, background: "#1c1f26", border: "1px solid #242832", borderRadius: 999, padding: "2px 7px" }}>
+            NO LINE POSTED YET
+          </span>
+        )}
+      </div>
+      {m && (
+        <div style={{ textAlign: "right", color: "#777", fontFamily: "monospace", fontSize: 10, marginTop: 2 }}>
+          model {m.projection} · {Math.round(m.pOver * 100)}% over{m.marketPOver != null && ` (book ${Math.round(m.marketPOver * 100)}%)`}
+          {lean && <span style={{ color: lean === "OVER" ? "#4ade80" : "#f87171", fontWeight: 700, marginLeft: 6 }}>LEAN {lean}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Live record of the weekly prop model: every line it priced in Start/Sit, graded after the
+// game (lib/nfl-props/record.js). Leads with model-vs-book Brier because a win rate alone
+// can't show whether the model knows anything the book's own price didn't.
+function PropRecordCard({ record, loading }) {
+  const pct = (v) => (v == null ? null : `${Math.round(v * 100)}%`);
+  const settled = record?.settled ?? 0;
+  const beatBook = record?.modelBrier != null && record?.bookBrier != null ? record.modelBrier < record.bookBrier : null;
+  const tiles = [
+    { label: "Model Brier", value: record?.modelBrier?.toFixed(3) ?? null, sub: record?.bookBrier != null ? `book ${record.bookBrier.toFixed(3)}` : null,
+      color: beatBook == null ? "#fff" : beatBook ? "#4ade80" : "#f87171" },
+    { label: "Leans W-L", value: record?.leans?.n ? `${record.leans.wins}-${record.leans.n - record.leans.wins}` : null, sub: pct(record?.leans?.winPct) },
+    { label: "Line moved our way", value: record?.lineMove?.n ? `${record.lineMove.ourWay}/${record.lineMove.n}` : null },
+  ];
+  return (
+    <div style={{ marginTop: 12, background: "#10131a", border: "1px solid rgba(217,117,74,0.2)", borderRadius: 16, padding: "20px 18px" }}>
+      <div style={{ fontSize: 10, color: NFL_ORANGE, fontWeight: 700, letterSpacing: 2, marginBottom: 10 }}>PROP MODEL · LIVE</div>
+      <div style={{ fontSize: 13, color: "#555", lineHeight: 1.65 }}>
+        {loading ? "Loading…" : settled
+          ? `Every prop line the model priced in Start/Sit, graded after the game. Lower Brier is better: the model only matters if it beats the book's own odds. ${settled} settled of ${record.logged} logged.`
+          : "No settled props yet. Lines priced in Start/Sit are logged and graded here once their games finish."}
+      </div>
+      {!!settled && (
+        <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+          {tiles.map(({ label, value, sub, color }) => (
+            <div key={label} style={{ background: "#15171d", border: "1px solid #242832", borderRadius: 10, padding: "14px 8px", textAlign: "center" }}>
+              <div style={{ fontFamily: tokens.font.mono, fontSize: 18, fontWeight: 700, color: value != null ? (color ?? "#fff") : "#2b2f3a" }}>{value ?? "—"}</div>
+              {sub && <div style={{ fontFamily: tokens.font.mono, fontSize: 11, color: "#777", marginTop: 2 }}>{sub}</div>}
+              <div style={{ fontSize: 10, color: "#3d424f", marginTop: 4, letterSpacing: 1 }}>{label.toUpperCase()}</div>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -1293,23 +1345,14 @@ function loadStoredDraft() {
   }
 }
 
-// standalone: rendered from the dedicated bottom-nav Fantasy tab rather than
-// nested under the NFL (moneyline) pill — hides the Fantasy/Picks/Record
-// sub-nav (there's nothing to switch to; betting content lives under the NFL
-// pill instead) and shows a plain title in its place.
-// initialFantasyMode: lets a Home-screen quick-action chip deep-link straight
-// into a mode (e.g. "startSit") instead of always landing on the default.
-// Only read on mount — this component remounts fresh each time activeTab
-// switches to "fantasy" (different call site in app/page.js), so a plain
-// useState initializer is enough without an effect to re-sync later.
-export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgradeModal, savePick, saving, selectedDate, onTeamClick, standalone = false, initialFantasyMode }) {
-  // Reached via the dedicated bottom-nav Fantasy tab (standalone), this
-  // should open on Fantasy tools, same as before. Reached via the NFL
-  // (moneyline) pill, it should open on Picks — that pill is about betting,
-  // and Fantasy already has its own first-class entry point, so the
-  // sub-nav below doesn't offer a second "Fantasy" path into the same
-  // content (see the sub-nav's option list further down).
-  const [subTab, setSubTab] = useState(standalone ? "fantasy" : "picks");
+// view: which NFL screen to show ("picks" | "fantasy" | "record"), chosen by the NFL
+// sub-nav in app/page.js. Controlled from there so all NFL screens (plus Schedule/Teams/
+// Players) share one row of sub-tabs; this component stays mounted across picks/fantasy/
+// record, so loaded picks and fantasy state survive switching between them.
+// initialFantasyMode: lets a Home-screen quick-action chip deep-link straight into a
+// fantasy mode (e.g. "startSit"). Only read on mount.
+export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgradeModal, savePick, saving, selectedDate, onTeamClick, view = "picks", initialFantasyMode }) {
+  const subTab = view;
   const [scoring, setScoring] = useState("PPR");
   const [fantasyMode, setFantasyMode] = useState(initialFantasyMode || "startSit");
 
@@ -1429,6 +1472,7 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
   // Record state
   const [nflRecord, setNflRecord] = useState(null);
   const [nflRecordLoading, setNflRecordLoading] = useState(false);
+  const [propRecord, setPropRecord] = useState(null); // live prop-model record, see /api/nfl/props-record
 
   const callFantasy = async (mode, body) => {
     const headers = await getAuthHeaders();
@@ -1778,11 +1822,10 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
 
   const loadRecord = async () => {
     setNflRecordLoading(true);
-    try {
-      const res = await fetch("/api/nfl/daily-record");
-      const data = await res.json();
-      setNflRecord(!data.error ? data : {});
-    } catch (e) { setNflRecord({}); }
+    const get = (url) => fetch(url).then(r => r.json()).then(d => (d.error ? {} : d)).catch(() => ({}));
+    const [ats, props] = await Promise.all([get("/api/nfl/daily-record"), get("/api/nfl/props-record")]);
+    setNflRecord(ats);
+    setPropRecord(props);
     setNflRecordLoading(false);
   };
 
@@ -2055,27 +2098,10 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
 
-      {/* Sub-nav — scoring format lives inline on the right so Fantasy mode
-          doesn't need its own separate full-width row underneath. */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "0 20px", borderBottom: `1px solid ${tokens.color.border}` }}>
-        {standalone ? (
-          <div style={{ fontSize: 13, fontWeight: 800, color: "#fff", letterSpacing: 0.2 }}>🏈 NFL Fantasy</div>
-        ) : (
-          <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
-            {[
-              { id: "picks",   label: "Picks" },
-              { id: "record",  label: "Record" },
-            ].map(({ id, label }) => (
-              <button key={id}
-                style={{ ...tabButtonStyle({ active: subTab === id, accent: NFL_ORANGE }), flexShrink: 0 }}
-                onClick={() => setSubTab(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        {subTab === "fantasy" && (
-          <div style={{ display: "flex", gap: 2, flexShrink: 0, background: "#12141a", border: "1px solid #242832", borderRadius: 999, padding: 2, marginBottom: 6 }}>
+      {/* Scoring format for the fantasy tools (the NFL sub-tabs themselves live in app/page.js). */}
+      {subTab === "fantasy" && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", padding: "6px 20px 0" }}>
+          <div style={{ display: "flex", gap: 2, flexShrink: 0, background: "#12141a", border: "1px solid #242832", borderRadius: 999, padding: 2 }}>
             {[{ id: "PPR", label: "PPR" }, { id: "Half-PPR", label: "Half" }, { id: "Standard", label: "Std" }].map(({ id, label }) => (
               <button key={id} onClick={() => setScoring(id)} style={{
                 padding: "5px 9px", fontSize: 10.5, fontWeight: 700, borderRadius: 999, border: "none",
@@ -2084,8 +2110,8 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
               }}>{label}</button>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <div style={{ flex: 1, padding: "14px 20px 84px", display: "flex", flexDirection: "column", gap: 12 }}>
 
@@ -3033,6 +3059,7 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
             </div>
           </div>
         )}
+        {subTab === "record" && <PropRecordCard record={propRecord} loading={nflRecordLoading} />}
 
       </div>
     </div>

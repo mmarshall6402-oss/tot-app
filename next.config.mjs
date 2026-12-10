@@ -18,10 +18,14 @@ const nextConfig = {
   // app/api/cron/picks (which has nothing to do with backtesting). Only the
   // backtest admin route actually needs that data.
   outputFileTracingExcludes: {
-    "/*": ["./data/retrosheet/**/*", "./data/odds/**/*"],
+    "/*": ["./data/retrosheet/**/*", "./data/odds/**/*", "./data/nflverse/raw/**/*", "./data/nba/raw/**/*"],
   },
   outputFileTracingIncludes: {
     "/api/admin/backtest": ["./data/retrosheet/**/*", "./data/odds/**/*"],
+    // Read via readFileSync in lib/nfl-props/model-store.js — listed so the tracer always ships them.
+    "/api/nfl/fantasy": ["./data/nfl-props/model.json"],
+    "/api/cron/nfl-prop-projections": ["./data/nfl-props/model.json", "./data/nfl-epa/spread-model.json"],
+    "/api/cron/nba-ingest": ["./data/nba-props/model.json"],
   },
 };
 

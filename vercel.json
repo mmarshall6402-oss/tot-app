@@ -59,6 +59,14 @@
     {
       "path": "/api/cron/nflverse-ingest",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/nfl-prop-projections",
+      "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/cron/nba-ingest",
+      "schedule": "0 10 * * *"
     }
   ],
   "functions": {
@@ -83,6 +91,8 @@
     "app/api/cron/player-index/route.js": { "maxDuration": 120 },
     "app/api/cron/nfl-fantasy-rankings/route.js": { "maxDuration": 300 },
     "app/api/cron/quota-alert/route.js": { "maxDuration": 30 },
-    "app/api/cron/nflverse-ingest/route.js": { "maxDuration": 300 }
+    "app/api/cron/nflverse-ingest/route.js": { "maxDuration": 300 },
+    "app/api/cron/nfl-prop-projections/route.js": { "maxDuration": 300 },
+    "app/api/cron/nba-ingest/route.js": { "maxDuration": 300 }
   }
 }

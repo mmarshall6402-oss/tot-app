@@ -17,7 +17,7 @@ import WinPctRow from "../components/WinPctRow.js";
 import { translateReasons } from "../lib/reason-labels.js";
 import { shouldBetNow } from "../lib/fair-odds.js";
 import { S, tokens, SHARED_BUTTON_CSS, FONT_IMPORT_URL, tabButtonStyle, statTileStyle } from "../lib/ui-theme.js";
-import { CheckIcon, XIcon, TrashIcon, RefreshIcon, ChevronLeftIcon, CloseIcon, HomeIcon, GamesIcon, WalletIcon, UserIcon, LockIcon, SearchIcon, FootballIcon } from "../components/icons.js";
+import { CheckIcon, XIcon, TrashIcon, RefreshIcon, ChevronLeftIcon, CloseIcon, HomeIcon, GamesIcon, WalletIcon, UserIcon, LockIcon, SearchIcon } from "../components/icons.js";
 
 // Single shared instance — sign-out and auth listeners must share the same client
 // so state changes propagate correctly. Calling createClient() on every request
@@ -268,12 +268,13 @@ export default function ToT() {
   const [generatingProps, setGeneratingProps] = useState(false);
   const [genPropsResult, setGenPropsResult] = useState(null);
   const [activatingPro, setActivatingPro] = useState(false);
-  const [nflSubTab, setNflSubTab] = useState("picks");
+  // Master sport switch (top MLB/NFL pills): Games and Portfolio both follow it.
+  const [sport, setSport] = useState("mlb");
   const [fantasySpotlight, setFantasySpotlight] = useState(null);
   const [fantasyDeepLink, setFantasyDeepLink] = useState(null);
   // Home quick-action chips and the spotlight card both funnel through here —
   // sets a one-shot deep link NFLSection reads on mount, then switches tabs.
-  const openFantasy = (mode) => { setFantasyDeepLink(mode || null); setActiveTab("fantasy"); };
+  const openFantasy = (mode) => { setFantasyDeepLink(mode || null); setSport("nfl"); setActiveTab("fantasy"); };
 
   // Auth state — use the shared singleton so getAuthHeaders() shares the same session.
   useEffect(() => {
@@ -710,13 +711,15 @@ export default function ToT() {
     setSavedPicks(p => p.map(x => x.id === id ? { ...x, result } : x));
   };
 
-  const handleDragEnd = (result) => {
-    const { source, destination } = result;
-    if (!destination) return;
-    const newPicks = Array.from(savedPicks);
-    const [moved] = newPicks.splice(source.index, 1);
-    newPicks.splice(destination.index, 0, moved);
-    setSavedPicks(newPicks);
+  // Drag indexes are positions in the Tracker's sport-filtered list; reorder the full list
+  // by dropping the moved pick before/after the pick it landed on.
+  const handleDragEnd = ({ source, destination }) => {
+    if (!destination || source.index === destination.index) return;
+    const visible = savedPicks.filter(p => (p.sport || "mlb") === sport);
+    const moved = visible[source.index], target = visible[destination.index];
+    const next = savedPicks.filter(p => p !== moved);
+    next.splice(next.indexOf(target) + (destination.index > source.index ? 1 : 0), 0, moved);
+    setSavedPicks(next);
   };
 
   const signIn = async () => {
@@ -773,16 +776,38 @@ export default function ToT() {
   // Which top-level sport pill should read as "active" — everything that isn't NFL
   // or Settings is an MLB-scoped tab, so it defaults to "mlb" rather than needing
   // every MLB tab id listed out here.
-  const currentSport = activeTab === "home" ? "home" : activeTab === "nfl" ? "nfl" : activeTab === "fantasy" ? "fantasy" : activeTab === "settings" ? "settings" : ["schedule", "teams", "players"].includes(activeTab) ? activeTab : "mlb";
-  // Bottom-tab-bar grouping — Home/Fantasy/Games/Portfolio/Profile. Fantasy is
-  // its own group (not nested under the NFL moneyline pill) since NFL fantasy
-  // tools are a first-class feature, not a sub-mode of sports betting. Games
-  // covers the betting board (Picks/Steals/Live/Feed/Chat/Props/NFL/Schedule);
-  // Portfolio is "my bets" (Tracker/Parlay/Record); everything else maps 1:1.
-  // activeTab itself keeps its existing fine-grained values — this is purely
-  // a navigation grouping layer on top.
-  const navGroup = (tab) => (["tracker", "parlay", "record"].includes(tab) ? "portfolio" : tab === "settings" ? "profile" : tab === "home" ? "home" : tab === "fantasy" ? "fantasy" : "games");
-  const NAV_GROUP_DEFAULT = { home: "home", fantasy: "fantasy", games: "picks", portfolio: "tracker", profile: "settings" };
+  // Navigation: bottom bar = Home / Games / Portfolio / Profile. Inside Games and Portfolio,
+  // the top MLB/NFL pills pick the sport, and each sport gets its own sub-tabs, so everything
+  // MLB lives under MLB and everything NFL (including Fantasy) under NFL. activeTab keeps its
+  // fine-grained values; schedule/teams/players/tracker are shared views filtered by `sport`.
+  const SPORT_TABS = {
+    mlb: [
+      { id: "picks", label: "Moneyline" }, { id: "props", label: "Props", pro: true }, { id: "steals", label: "Steals", pro: true },
+      { id: "schedule", label: "Schedule" }, { id: "teams", label: "Teams" }, { id: "players", label: "Players" },
+      { id: "record", label: "Record" }, { id: "chat", label: "Ask AI" },
+    ],
+    nfl: [
+      { id: "nfl", label: "Picks" }, { id: "fantasy", label: "Fantasy" },
+      { id: "schedule", label: "Schedule" }, { id: "teams", label: "Teams" }, { id: "players", label: "Players" },
+      { id: "nflRecord", label: "Record" },
+    ],
+  };
+  // Parlay builds from MLB moneyline picks only, so it's an MLB-only portfolio view.
+  const PORTFOLIO_TABS = { mlb: [{ id: "tracker", label: "Tracker" }, { id: "parlay", label: "Parlay" }], nfl: [{ id: "tracker", label: "Tracker" }] };
+  const navGroup = (tab) => (["tracker", "parlay"].includes(tab) ? "portfolio" : tab === "settings" ? "profile" : tab === "home" ? "home" : "games");
+  const NAV_GROUP_DEFAULT = { home: "home", games: sport === "nfl" ? "nfl" : "picks", portfolio: "tracker", profile: "settings" };
+  const inSportView = ["games", "portfolio"].includes(navGroup(activeTab));
+  // Switching sport keeps you on the same kind of screen when the other sport has it.
+  const switchSport = (next) => {
+    setSport(next);
+    const group = navGroup(activeTab);
+    const tabs = group === "portfolio" ? PORTFOLIO_TABS[next] : SPORT_TABS[next];
+    if (!inSportView) setActiveTab(next === "nfl" ? "nfl" : "picks");
+    else if (!tabs.some(t => t.id === activeTab)) setActiveTab(tabs[0].id);
+  };
+  const isNflView = ["nfl", "fantasy", "nflRecord"].includes(activeTab);
+  const isMlbContent = ["picks", "props", "steals", "parlay", "tracker", "record", "chat"].includes(activeTab);
+  const sportPicks = savedPicks.filter(p => (p.sport || "mlb") === sport); // Tracker shows the selected sport only
 
   const sorted = [...(picks || [])].sort((a, b) => {
     if (sortBy === "time") return new Date(a.commenceTime) - new Date(b.commenceTime);
@@ -806,14 +831,14 @@ export default function ToT() {
   const parlayProfit = parlayLegsList.length >= 2 ? ((parlayDec - 1) * parlayStake).toFixed(2) : "0.00";
 
   // Tracker stats — push = stake returned, doesn't count for win/loss rate
-  const wins    = savedPicks.filter(p => p.result === "win").length;
-  const losses  = savedPicks.filter(p => p.result === "loss").length;
-  const pushes  = savedPicks.filter(p => p.result === "push").length;
-  const total   = savedPicks.filter(p => p.result !== "pending").length;
+  const wins    = sportPicks.filter(p => p.result === "win").length;
+  const losses  = sportPicks.filter(p => p.result === "loss").length;
+  const pushes  = sportPicks.filter(p => p.result === "push").length;
+  const total   = sportPicks.filter(p => p.result !== "pending").length;
   const decisioned = wins + losses;
   const winPct  = decisioned > 0 ? Math.round((wins / decisioned) * 100) : 0;
 
-  const pnl = savedPicks.filter(p => p.result !== "pending" && p.result !== "push").reduce((sum, p) => {
+  const pnl = sportPicks.filter(p => p.result !== "pending" && p.result !== "push").reduce((sum, p) => {
     if (!p.odds) return sum; // no odds data for past games
     if (p.result === "win") {
       const o = p.odds;
@@ -823,7 +848,7 @@ export default function ToT() {
   }, 0);
 
   // Current streak (skips pushes)
-  const settledByDate = [...savedPicks]
+  const settledByDate = [...sportPicks]
     .filter(p => p.result !== "pending" && p.result !== "push")
     .sort((a, b) => new Date(b.commence_time) - new Date(a.commence_time));
   let streakLen = 0, streakType = null;
@@ -1255,14 +1280,14 @@ export default function ToT() {
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           {[
-            { id: "mlb", icon: "⚾", label: "MLB", color: "#2FBF71", tab: "picks" },
-            { id: "nfl", icon: "🏈", label: "NFL", color: "#D9754A", tab: "nfl" },
-          ].map(({ id, icon, label, color, tab }) => {
-            const active = currentSport === id;
+            { id: "mlb", icon: "⚾", label: "MLB", color: "#2FBF71" },
+            { id: "nfl", icon: "🏈", label: "NFL", color: "#D9754A" },
+          ].map(({ id, icon, label, color }) => {
+            const active = inSportView && sport === id;
             return (
               <button
                 key={id}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => switchSport(id)}
                 style={{
                   display: "flex", alignItems: "center", gap: 5,
                   padding: "6px 12px", borderRadius: 999, fontSize: 11, fontWeight: 700,
@@ -1299,8 +1324,8 @@ export default function ToT() {
         getAuthHeaders={getAuthHeaders}
       />
 
-      {(currentSport === "mlb" || currentSport === "nfl") && (() => {
-        const rec = currentSport === "mlb" ? todayMlbRecord : todayNflRecord;
+      {navGroup(activeTab) === "games" && (() => {
+        const rec = sport === "mlb" ? todayMlbRecord : todayNflRecord;
         if (!rec) return null;
         const { wins = 0, losses = 0, pushes = 0, picked } = rec;
         const decided = wins + losses + pushes;
@@ -1345,22 +1370,14 @@ export default function ToT() {
         </div>
       )}
 
-      {navGroup(activeTab) === "games" && activeTab !== "nfl" && <div style={S.subNav}>
+      {navGroup(activeTab) !== "home" && navGroup(activeTab) !== "profile" && <div style={S.subNav}>
         <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
-          {[
-            { id: "picks", label: "Moneyline" },
-            { id: "props", label: "Props" },
-            { id: "steals", label: "Steals" },
-            { id: "schedule", label: "Schedule" },
-            { id: "teams", label: "Teams" },
-            { id: "players", label: "Players" },
-            { id: "chat", label: "Ask AI" },
-          ].map(({ id, label }) => (
+          {(navGroup(activeTab) === "portfolio" ? PORTFOLIO_TABS : SPORT_TABS)[sport].map(({ id, label, pro }) => (
             <button
               key={id}
-              style={{ ...tabButtonStyle({ active: activeTab === id }), flexShrink: 0 }}
+              style={{ ...tabButtonStyle({ active: activeTab === id, ...(sport === "nfl" && { accent: "#D9754A" }) }), flexShrink: 0 }}
               onClick={() => {
-                if (!isPro && ["steals", "props"].includes(id)) { setUpgradeModal(true); return; }
+                if (!isPro && (pro || ["tracker", "parlay"].includes(id))) { setUpgradeModal(true); return; }
                 setActiveTab(id);
               }}
             >
@@ -1370,28 +1387,7 @@ export default function ToT() {
         </div>
       </div>}
 
-      {navGroup(activeTab) === "portfolio" && <div style={S.subNav}>
-        <div style={{ display: "flex", gap: 6 }}>
-          {[
-            { id: "tracker", label: "Tracker" },
-            { id: "parlay", label: "Parlay" },
-            { id: "record", label: "Record" },
-          ].map(({ id, label }) => (
-            <button
-              key={id}
-              style={tabButtonStyle({ active: activeTab === id })}
-              onClick={() => {
-                if (!isPro && ["tracker", "parlay"].includes(id)) { setUpgradeModal(true); return; }
-                setActiveTab(id);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>}
-
-      {currentSport === "mlb" && <div style={S.content}>
+      {isMlbContent && <div style={S.content}>
         {activeTab === "picks" && picks?.length > 0 && (() => {
           const nBet   = picks.filter(p => p.isBet).length;
           const nClean = picks.filter(p => p.filter?.verdict === "CLEAN").length;
@@ -2323,9 +2319,9 @@ export default function ToT() {
                 </div>
               </div>
             </div>
-            {savedPicks.length === 0 ? (
+            {sportPicks.length === 0 ? (
               <div style={S.center}>
-                <div style={{ color: "#fff", fontWeight: 700, marginTop: 8 }}>No saved picks yet</div>
+                <div style={{ color: "#fff", fontWeight: 700, marginTop: 8 }}>No saved {sport.toUpperCase()} picks yet</div>
                 <div style={{ color: "#777", fontSize: 13, marginTop: 4 }}>Tap + Save on any pick to track it</div>
               </div>
             ) : (
@@ -2333,7 +2329,7 @@ export default function ToT() {
                 <Droppable droppableId="tracker">
                   {(provided) => (
                     <div {...provided.droppableProps} ref={provided.innerRef}>
-                      {savedPicks.map((p, idx) => (
+                      {sportPicks.map((p, idx) => (
                         <Draggable key={p.id} draggableId={String(p.id)} index={idx}>
                           {(provided, snapshot) => (
                             <div
@@ -2923,7 +2919,7 @@ export default function ToT() {
         );
       })()}
 
-      {activeTab === "nfl" && (
+      {isNflView && (
         <NFLSection
           S={S}
           getAuthHeaders={getAuthHeaders}
@@ -2934,35 +2930,21 @@ export default function ToT() {
           saving={saving}
           selectedDate={selectedDate}
           onTeamClick={openTeam}
-        />
-      )}
-
-      {activeTab === "fantasy" && (
-        <NFLSection
-          S={S}
-          getAuthHeaders={getAuthHeaders}
-          isPro={isPro}
-          isAdmin={isAdmin}
-          setUpgradeModal={setUpgradeModal}
-          savePick={savePick}
-          saving={saving}
-          selectedDate={selectedDate}
-          onTeamClick={openTeam}
-          standalone
+          view={activeTab === "fantasy" ? "fantasy" : activeTab === "nflRecord" ? "record" : "picks"}
           initialFantasyMode={fantasyDeepLink}
         />
       )}
 
       {activeTab === "schedule" && (
-        <ScheduleSection S={S} getAuthHeaders={getAuthHeaders} onTeamClick={openTeam} />
+        <ScheduleSection key={sport} sport={sport} S={S} getAuthHeaders={getAuthHeaders} onTeamClick={openTeam} />
       )}
 
       {activeTab === "teams" && (
-        <TeamsSection S={S} getAuthHeaders={getAuthHeaders} onTeamClick={openTeam} />
+        <TeamsSection key={sport} sport={sport} S={S} getAuthHeaders={getAuthHeaders} onTeamClick={openTeam} />
       )}
 
       {activeTab === "players" && (
-        <PlayersSection S={S} getAuthHeaders={getAuthHeaders} onPlayerClick={openPlayer} />
+        <PlayersSection key={sport} sport={sport} S={S} getAuthHeaders={getAuthHeaders} onPlayerClick={openPlayer} />
       )}
 
       {activeTab === "settings" && (
@@ -3115,7 +3097,6 @@ export default function ToT() {
       <div style={S.bottomBar}>
         {[
           { group: "home", Icon: HomeIcon, label: "Home" },
-          { group: "fantasy", Icon: FootballIcon, label: "Fantasy" },
           { group: "games", Icon: GamesIcon, label: "Games" },
           { group: "portfolio", Icon: WalletIcon, label: "Portfolio" },
           { group: "profile", Icon: UserIcon, label: "Profile" },
