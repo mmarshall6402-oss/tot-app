@@ -67,6 +67,14 @@
     {
       "path": "/api/cron/nba-ingest",
       "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/nfl-prop-edges",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/nfl-prop-edges?slot=sunday",
+      "schedule": "30 16 * * 0"
     }
   ],
   "functions": {
@@ -93,6 +101,7 @@
     "app/api/cron/quota-alert/route.js": { "maxDuration": 30 },
     "app/api/cron/nflverse-ingest/route.js": { "maxDuration": 300 },
     "app/api/cron/nfl-prop-projections/route.js": { "maxDuration": 300 },
-    "app/api/cron/nba-ingest/route.js": { "maxDuration": 300 }
+    "app/api/cron/nba-ingest/route.js": { "maxDuration": 300 },
+    "app/api/cron/nfl-prop-edges/route.js": { "maxDuration": 300 }
   }
 }

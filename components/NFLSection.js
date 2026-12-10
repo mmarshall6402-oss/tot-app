@@ -1284,6 +1284,50 @@ function PropRecordCard({ record, loading }) {
   );
 }
 
+// This week's prop lines the model priced (/api/nfl/prop-edges), biggest model-vs-book gaps
+// first. Free and labeled as a lean on purpose: the model is calibrated in backtests but has
+// no proven edge over book prices yet, and every line here is graded on the Record tab.
+function PropEdgesCard() {
+  const [data, setData] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => {
+    fetch("/api/nfl/prop-edges").then(r => r.json()).then(d => setData(d.error ? { edges: [], error: d.error } : d)).catch(() => setData({ edges: [], error: "Could not load prop edges" }));
+  }, []);
+  const edges = data?.edges ?? [], list = showAll ? edges : edges.filter(e => e.lean).slice(0, 8);
+  const pct = (v) => `${Math.round(v * 100)}%`, nick = (t) => (t || "").split(" ").pop();
+  return (
+    <div style={{ background: "#10131a", border: "1px solid rgba(217,117,74,0.2)", borderRadius: 16, padding: "18px 16px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+        <div style={{ fontSize: 10, color: NFL_ORANGE, fontWeight: 700, letterSpacing: 2 }}>PROP EDGES · MODEL VS BOOK</div>
+        {data && !data.error && <div style={{ fontSize: 10, color: "#555", fontFamily: tokens.font.mono }}>{data.leans} leans / {edges.length} lines</div>}
+      </div>
+      <div style={{ fontSize: 12, color: "#555", lineHeight: 1.6, marginBottom: 10 }}>
+        Leans where our projection disagrees with the book by 5+ points. Unproven: every line is graded on the Record tab, so judge it there before betting it.
+      </div>
+      {data === null ? <div style={{ fontSize: 12, color: "#555" }}>Loading…</div>
+        : data.error ? <div style={{ fontSize: 12, color: "#777" }}>{data.error}</div>
+        : !list.length ? <div style={{ fontSize: 12, color: "#777" }}>{edges.length ? "No leans right now: the model agrees with the book on every posted line." : "No prop lines posted for the next few days yet."}</div>
+        : list.map(e => (
+          <div key={`${e.player}|${e.market}|${e.commenceTime}`} style={{ padding: "8px 0", borderTop: "1px solid #1c1f26", fontSize: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ color: "#ddd", fontWeight: 600 }}>{e.player} <span style={{ color: "#555", fontWeight: 400 }}>{nick(e.team)} vs {nick(e.opponent)}</span></span>
+              <span style={{ color: e.lean ? (e.side === "over" ? "#4ade80" : "#f87171") : "#555", fontWeight: 700, fontSize: 11, whiteSpace: "nowrap" }}>{e.side.toUpperCase()} {e.line} <span style={{ color: "#777", fontWeight: 400 }}>{fmtPropOdds(e.odds)}</span></span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, color: "#777", fontFamily: tokens.font.mono, fontSize: 10.5, marginTop: 2 }}>
+              <span>{e.market} · model {e.projection} · {e.bookmaker}</span>
+              <span style={{ whiteSpace: "nowrap" }}>over {pct(e.pOver)} vs {pct(e.bookPOver)}</span>
+            </div>
+          </div>
+        ))}
+      {edges.length > 0 && (
+        <button onClick={() => setShowAll(v => !v)} style={{ marginTop: 8, background: "none", border: "none", color: NFL_ORANGE, fontSize: 12, fontWeight: 600, cursor: "pointer", padding: 0 }}>
+          {showAll ? "Show leans only" : `Show all ${edges.length} lines`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // Shared renderer for the startSit/trade structured verdict — result is
 // either the {verdict,bullets,marketNote,confidence,players} object from
 // the API, or a plain "Error: ..." string from a failed call.
@@ -2753,6 +2797,8 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
             )}
           </>
         )}
+
+        {subTab === "picks" && <PropEdgesCard />}
 
         {/* ── PICKS TAB — non-Pro: odds teaser ── */}
         {subTab === "picks" && !isPro && (
