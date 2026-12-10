@@ -2268,7 +2268,7 @@ export default function NFLSection({ S, getAuthHeaders, isPro, isAdmin, setUpgra
                   onClick={runStartSit}>
                   {ssLoading ? "Analyzing…" : "Get verdict →"}
                 </button>
-                {ssResult && <VerdictCard result={ssResult} label="START / SIT" scoring={scoring} />}
+                {ssResult && <VerdictCard result={ssResult} label="START / SIT · NO AI" scoring={scoring} />}
               </div>
             )}
 
